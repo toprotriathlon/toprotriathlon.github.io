@@ -10,3 +10,7 @@ programs.html
 team.html
 contact.html
 event.html
+
+# 服務帳戶金鑰（絕對不要 commit）
+topro-admin-*.json
+*-firebase-adminsdk-*.json

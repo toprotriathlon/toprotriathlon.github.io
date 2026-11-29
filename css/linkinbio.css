@@ -613,3 +613,44 @@
 .course-detail-text{ margin: 16px 4px; font-size: 15px; line-height: 1.8; color: var(--navy); white-space: pre-line; overflow-wrap: anywhere; }
 .course-detail .event-cta{ margin-top: 4px; }
 .course-detail-title{ margin: 4px 4px 14px; font-size: 20px; line-height: 1.4; font-weight: 800; color: var(--navy); overflow-wrap: anywhere; }
+
+.course-detail-subtitle{ display: flex; align-items: center; gap: 8px; margin: 32px 4px 16px; padding-bottom: 10px; border-bottom: 2px solid #8B5CF6; font-size: 16px; line-height: 1.5; font-weight: 700; color: #6D28D9; overflow-wrap: anywhere; }
+.course-detail-subtitle::before{ content: ""; flex: none; width: 16px; height: 16px; background: #6D28D9; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C13 7 17 11 24 12 17 13 13 17 12 24 11 17 7 13 0 12 7 11 11 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 0C13 7 17 11 24 12 17 13 13 17 12 24 11 17 7 13 0 12 7 11 11 7 12 0Z'/%3E%3C/svg%3E") center / contain no-repeat; }
+
+/* 課程內頁的列表（每列可附按鈕）與預約視窗 */
+.cd-list{ list-style: none; margin: 8px 4px 14px; padding: 0; }
+.cd-list-item{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border-bottom: 1px solid #DDD6FE; }
+.cd-list-item:last-child{ border-bottom: 0; }
+.cd-list-text{ flex: 1; min-width: 0; display: grid; gap: 2px; }
+.cd-list-main{ font-size: 15px; line-height: 1.5; font-weight: 700; color: var(--navy); white-space: pre-line; overflow-wrap: anywhere; }
+.cd-list-sub{ font-size: 13px; line-height: 1.5; color: #6B7280; overflow-wrap: anywhere; }
+.cd-list-btn{ flex: none; padding: 8px 18px; font-size: 14px; border-radius: 999px; }
+.cd-list-btn.btn-primary{ background: #6D28D9; color: #fff; box-shadow: 0 4px 10px rgba(109,40,217,0.25); }
+.cd-list-btn.btn-primary:hover{ background: #5B21B6; color: #fff; }
+.course-detail .btn.event-cta{ margin-top: 8px; }
+.booking-overlay{ position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0,0,0,0.55); }
+.booking-dialog{ position: relative; width: 100%; max-width: 420px; max-height: 90vh; overflow-y: auto; padding: 24px 20px 20px; border-radius: 16px; background: var(--white); color: var(--navy); }
+.booking-close{ position: absolute; top: 8px; right: 12px; border: 0; background: none; font-size: 28px; line-height: 1; cursor: pointer; color: var(--navy); }
+.booking-title{ margin: 0 24px 16px 0; font-size: 18px; font-weight: 800; }
+.booking-error{ margin: 8px 0; font-size: 13px; color: #b91c1c; }
+.booking-note{ margin: -6px 0 18px; font-size: 13px; line-height: 1.7; color: #6B7280; white-space: pre-line; overflow-wrap: anywhere; }
+.booking-success{ display: grid; gap: 18px; justify-items: center; text-align: center; padding: 18px 0 6px; }
+.booking-success .check{ display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 50%; background: #DCFCE7; font-size: 28px; line-height: 1; color: #16A34A; }
+.booking-success p{ margin: 0; font-size: 15px; line-height: 1.9; color: var(--navy); white-space: pre-line; overflow-wrap: anywhere; }
+.booking-success .btn{ margin-top: 8px; }
+
+/* 課表樣式的列表：左日期、中資訊、右按鈕 */
+.cd-sched{ list-style: none; margin: 8px 0 14px; padding: 0; }
+.cd-s-item{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 4px; border-bottom: 1px solid #DDD6FE; }
+.cd-s-item:last-child{ border-bottom: 0; }
+.cd-s-main{ flex: 1; display: grid; gap: 8px; justify-items: start; min-width: 0; }
+.cd-s-line{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.cd-s-day{ font-family: var(--font-num); font-weight: 800; font-size: 20px; line-height: 1.2; white-space: nowrap; color: var(--navy); }
+.cd-s-week{ font-family: var(--font-eyebrow); font-weight: 600; font-size: 13px; letter-spacing: .06em; color: var(--slate); }
+.cd-s-timeblk{ font-family: var(--font-eyebrow); font-weight: 700; font-size: 15px; letter-spacing: .04em; white-space: nowrap; color: var(--coral-dark); }
+.cd-s-desc{ flex: 1 1 110px; font-size: 14px; line-height: 1.5; color: #6B7280; overflow-wrap: anywhere; }
+.cd-s-tag{ display: inline-block; padding: 4px 10px; border: 1.5px solid #8B5CF6; border-radius: 4px; font-size: 12px; font-weight: 700; letter-spacing: .06em; color: #6D28D9; overflow-wrap: anywhere; }
+.cd-s-act{ flex: none; }
+.cd-s-btn{ padding: 9px 22px; border-radius: 999px; font-size: 14px; letter-spacing: .1em; }
+.cd-s-btn.btn-primary{ background: #6D28D9; color: #fff; box-shadow: 0 4px 12px rgba(109,40,217,0.25); }
+.cd-s-btn.btn-primary:hover{ background: #5B21B6; color: #fff; }

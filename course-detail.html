@@ -7,14 +7,14 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/linkinbio.css?v=25">
+<link rel="stylesheet" href="css/linkinbio.css?v=46">
 </head>
 <body class="lib-body">
 
 <div class="lib-card">
   <a href="linkinbio.html" class="event-back">‹ 返回主頁</a>
 
-  <!-- 課程內頁：標題、一張圖、一段文字、一顆報名按鈕。內容由後台「課程連結」的卡片設定，網址 ?id= 是該卡片的文件 ID -->
+  <!-- 課程內頁：大標題、封面圖，加上後台自訂的元件（次標題／內文／列表／按鈕）。內容由後台「課程連結」的卡片設定，網址 ?id= 是該卡片的文件 ID -->
   <div class="page-panel course-detail" id="courseDetail">
     <p class="sched-empty">載入中…</p>
   </div>
@@ -23,17 +23,10 @@
 <script type="module">
   import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
   import { db } from "./js/firebase-config.js";
+  import { renderCourseBlocks, legacyBlocks, safeUrl } from "./js/course-blocks.js";
 
   var box = document.getElementById('courseDetail');
   function msg(t) { box.innerHTML = ''; var p = document.createElement('p'); p.className = 'sched-empty'; p.textContent = t; box.appendChild(p); }
-
-  // 只接受 http(s) 網址或網站內的相對路徑，擋掉 javascript: 之類的
-  function safeUrl(u) {
-    u = String(u || '').trim();
-    if (!u) return false;
-    if (/^https?:\/\/\S+$/i.test(u)) return true;
-    return !/^[a-z][a-z0-9+.-]*:/i.test(u) && !/\s/.test(u);
-  }
 
   try {
     var id = new URLSearchParams(location.search).get('id');
@@ -60,21 +53,9 @@
           im.alt = c.label || '';
           box.appendChild(im);
         }
-        if (c.pageText) {
-          var t = document.createElement('p');
-          t.className = 'course-detail-text';
-          t.textContent = c.pageText;   // textContent 會把內容當純文字，換行由 CSS 的 pre-line 呈現
-          box.appendChild(t);
-        }
-        if (safeUrl(c.url)) {
-          var a = document.createElement('a');
-          a.className = 'btn btn-primary event-cta';
-          a.href = c.url.trim();
-          a.target = '_blank';
-          a.rel = 'noopener';
-          a.textContent = c.ctaLabel || '我要報名';
-          box.appendChild(a);
-        }
+        // 後台「自訂元件」(blocks)；還沒用過的舊卡片就用舊欄位組出等效內容
+        var blocks = Array.isArray(c.blocks) ? c.blocks : legacyBlocks(c);
+        renderCourseBlocks(box, blocks, { db: db, cardId: id, courseLabel: c.label || '' });
       }
     }
   } catch (e) {

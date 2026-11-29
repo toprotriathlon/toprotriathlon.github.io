@@ -3,6 +3,8 @@
 import { collection, getDocs, doc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { newId } from "../utils.js";
 import { cropImage } from "../components/imageCropper.js";
+import CourseBlocksEditor from "../components/CourseBlocksEditor.js";
+import { legacyBlocks, safeUrl } from "../../js/course-blocks.js";
 import MenuVisibilityToggle, { MENU_DOC } from "../components/MenuVisibilityToggle.js";
 
 // 後台新增的下拉選單清單存在這份文件：{ group: "_menus", list: [{ id, label }] }（前台排在游泳課程之後）
@@ -40,7 +42,7 @@ function validUrl(u) {
 }
 
 export default {
-  components: { MenuVisibilityToggle },
+  components: { MenuVisibilityToggle, CourseBlocksEditor },
   props: { db: { type: Object, required: true } },
   data() {
     return { items: [], menus: [], names: {}, deleted: [], order: [], removed: [], loading: true, saving: false, seeded: false, msg: "", err: "", dirty: false };
@@ -83,7 +85,7 @@ export default {
           .filter((d) => d.id !== MENU_DOC && d.id !== MENUS_DOC)
           .map((d) => {
             const x = d.data();
-            return { id: d.id, key: d.id, group: x.group, order: x.order ?? 0, label: x.label || "", url: x.url || "", image: x.image || "", status: x.status || "", pageOn: !!x.pageOn, pageTitle: x.pageTitle || "", pageText: x.pageText || "", ctaLabel: x.ctaLabel || "" };
+            return { id: d.id, key: d.id, group: x.group, order: x.order ?? 0, label: x.label || "", url: x.url || "", image: x.image || "", status: x.status || "", pageOn: !!x.pageOn, pageTitle: x.pageTitle || "", blocks: Array.isArray(x.blocks) ? JSON.parse(JSON.stringify(x.blocks)) : (x.pageOn ? legacyBlocks(x) : []) };
           })
           .sort((a, b) => a.order - b.order);
         this.removed = [];
@@ -148,7 +150,7 @@ export default {
       this.dirty = true;
     },
     add(g) {
-      this.items.push({ id: null, key: newId("k"), group: g, label: "", url: "", image: "", status: "closed", pageOn: false, pageTitle: "", pageText: "", ctaLabel: "" });
+      this.items.push({ id: null, key: newId("k"), group: g, label: "", url: "", image: "", status: "closed", pageOn: false, pageTitle: "", blocks: [] });
       this.dirty = true;
     },
     remove(item) {
@@ -186,6 +188,35 @@ export default {
       item.status = v;
       this.dirty = true;
     },
+    // 檢查內頁元件裡的按鈕設定，回傳第一個問題；沒問題回傳空字串
+    checkBlocks(it) {
+      const buttons = [];
+      for (const b of it.blocks || []) {
+        if (b.type === "button") buttons.push(b.button);
+        if (b.type === "list") (b.items || []).forEach((x) => x.button && buttons.push(x.button));
+      }
+      for (const btn of buttons) {
+        if (!(btn.label || "").trim()) return "有按鈕還沒填文字。";
+        if (btn.action === "link" && !safeUrl(btn.url)) return `按鈕「${btn.label}」的連結格式不對。`;
+        if (btn.action === "booking" && !(btn.fields || []).some((f) => (f.label || "").trim())) return `預約按鈕「${btn.label}」至少要有一個欄位。`;
+        if ((btn.fields || []).some((f) => f.type === "dropdown" && !String(f.options || "").trim())) return `預約按鈕「${btn.label}」有下拉選單欄位還沒填選項。`;
+      }
+      return "";
+    },
+    // 存進資料庫前清掉空白元件與空白欄位
+    cleanBlocks(blocks) {
+      const cleanBtn = (b) => b && { label: (b.label || "").trim(), action: b.action === "link" ? "link" : "booking", url: (b.url || "").trim(), title: (b.title || "").trim(), note: (b.note || "").trim(), successMessage: (b.successMessage || "").trim(), fields: (b.fields || []).filter((f) => (f.label || "").trim()).map((f) => ({ id: f.id, label: f.label.trim(), type: f.type || "text", required: !!f.required, options: f.type === "dropdown" ? String(f.options || "").trim() : "" })) };
+      return (blocks || [])
+        .map((b) => {
+          if (b.type === "heading" || b.type === "subheading" || b.type === "text") return { id: b.id, type: b.type, text: (b.text || "").trim() };
+          if (b.type === "list") {
+            const sched = b.variant === "schedule";
+            return { id: b.id, type: "list", variant: sched ? "schedule" : "simple", showDate: b.showDate !== false, items: (b.items || []).map((x) => ({ id: x.id, text: sched ? "" : (x.text || "").trim(), date: sched ? (x.date || "") : "", time: sched ? (x.time || "").trim() : "", desc: sched ? (x.desc || "").trim() : "", tag: sched ? (x.tag || "").trim() : "", button: cleanBtn(x.button) || null })).filter((x) => x.text || x.date || x.time || x.desc || x.tag || x.button) };
+          }
+          return { id: b.id, type: "button", button: cleanBtn(b.button) };
+        })
+        .filter((b) => (b.type === "list" ? b.items.length : b.type === "button" ? b.button && b.button.label : b.text));
+    },
     async save() {
       this.msg = "";
       this.err = "";
@@ -202,6 +233,11 @@ export default {
           this.err = `「${it.label}」的連結格式不對。請貼上完整網址，例如 https://forms.gle/xxxx`;
           return;
         }
+        const bad = it.pageOn ? this.checkBlocks(it) : "";
+        if (bad) {
+          this.err = `「${it.label}」的課程內頁：${bad}`;
+          return;
+        }
       }
       this.saving = true;
       try {
@@ -209,7 +245,7 @@ export default {
         for (const g of this.allGroups) {
           this.inGroup(g.id).forEach((it, i) => {
             const ref = it.id ? doc(this.db, "course_cards", it.id) : doc(collection(this.db, "course_cards"));
-            batch.set(ref, { group: g.id, order: i, label: it.label.trim(), url: it.url.trim(), image: (it.image || "").trim(), status: it.status || "", pageOn: !!it.pageOn, pageTitle: (it.pageTitle || "").trim(), pageText: (it.pageText || "").trim(), ctaLabel: (it.ctaLabel || "").trim(), updatedAt: serverTimestamp() });
+            batch.set(ref, { group: g.id, order: i, label: it.label.trim(), url: it.url.trim(), image: (it.image || "").trim(), status: it.status || "", pageOn: !!it.pageOn, pageTitle: (it.pageTitle || "").trim(), blocks: this.cleanBlocks(it.blocks), updatedAt: serverTimestamp() });
           });
         }
         batch.set(doc(this.db, "course_cards", MENUS_DOC), { group: "_menus", list: this.menus.map((m) => ({ id: m.id, label: m.label.trim() })), labels: this.cleanNames(), deleted: this.deleted, order: this.currentOrder(), updatedAt: serverTimestamp() });
@@ -284,22 +320,15 @@ export default {
               </div>
             </div>
             <div class="form-row">
-              <label class="admin-check"><input type="checkbox" v-model="it.pageOn" @change="dirty = true" /> 點卡片開啟站內「課程內頁」（一張圖＋一段文字＋報名按鈕）</label>
+              <label class="admin-check"><input type="checkbox" v-model="it.pageOn" @change="dirty = true" /> 點卡片開啟站內「課程內頁」（封面圖＋自訂標題／內文／列表／按鈕）</label>
             </div>
             <template v-if="it.pageOn">
               <div class="form-row">
-                <label>內頁標題（顯示在圖片上方，不填就用上面的「按鈕名稱」）</label>
-                <input type="text" v-model="it.pageTitle" @input="dirty = true" :placeholder="it.label || '例如：Vol. 19 一四常訓跑班'" />
+                <label>內頁大標題（固定顯示在最上方，不填就用「按鈕名稱」）</label>
+                <input type="text" v-model="it.pageTitle" @input="dirty = true" :placeholder="it.label" />
               </div>
-              <div class="form-row">
-                <label>內頁文字（按 Enter 換行）</label>
-                <textarea rows="6" v-model="it.pageText" @input="dirty = true" placeholder="直接輸入課程介紹文字…"></textarea>
-                <p class="sub" v-if="!it.image">內頁的圖片就是上面的「封面照片」，請先上傳。</p>
-              </div>
-              <div class="form-row">
-                <label>報名按鈕文字</label>
-                <input type="text" v-model="it.ctaLabel" @input="dirty = true" placeholder="我要報名" />
-              </div>
+              <p class="sub" v-if="!it.image">內頁的圖片的圖片就是上面的「封面照片」，請先上傳。</p>
+              <course-blocks-editor :blocks="it.blocks" @change="dirty = true" />
             </template>
             <div class="admin-slide-actions">
               <button class="admin-icon-btn" @click="move(it, -1)" title="上移">▲</button>

@@ -317,3 +317,49 @@ body:has(.admin-slide-card.is-dragging){ user-select: none; cursor: grabbing; }
 /* 刪除（垃圾桶）按鈕：紅色線條圖示，一眼看得出來；滑鼠移上去整顆變紅 */
 .admin-icon-btn.is-delete{ color: #DC2626; border-color: #FCA5A5; }
 .admin-icon-btn.is-delete:hover:not(:disabled){ background: #DC2626; border-color: #DC2626; color: #fff; }
+
+/* 課程內頁元件編輯器 */
+.cbe{ display: grid; gap: 10px; grid-column: 1 / -1; }
+.cbe-block{ border: 1px solid #E5E7EB; border-radius: 10px; padding: 12px; background: #F9FAFB; display: grid; gap: 8px; }
+.cbe-head{ display: flex; align-items: center; justify-content: space-between; }
+.cbe-actions{ display: inline-flex; gap: 4px; }
+.cbe-item{ display: grid; gap: 6px; padding: 8px; border: 1px dashed #D1D5DB; border-radius: 8px; background: #fff; }
+.cbe-item-row{ display: flex; gap: 8px; align-items: center; }
+.cbe-item-row input{ flex: 1; min-width: 0; }
+.cbe-button{ display: grid; gap: 8px; padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #E5E7EB; }
+.cbe-button .form-row{ margin-bottom: 0; }
+.cbe-field{ display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+.cbe-field > input[type=text]{ flex: 1 1 140px; min-width: 0; }
+.cbe-options{ flex: 1 1 100%; }
+.cbe-add{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cbe-sched{ flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.cbe-sched .cbe-wide{ grid-column: 1 / -1; }
+.admin-sub-wrap{ margin-top: 16px; overflow-x: auto; border: 1px solid #E5E7EB; border-radius: 12px; }
+.admin-sub-table{ width: 100%; min-width: 640px; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.admin-sub-table th{ position: sticky; top: 0; z-index: 1; padding: 12px 14px; text-align: left; font-size: 12px; letter-spacing: .04em; font-weight: 700; color: #fff; background: #4C1D95; white-space: nowrap; }
+.admin-sub-table td{ padding: 14px; text-align: left; vertical-align: top; border-top: 1px solid #EDE9FE; background: #fff; }
+.admin-sub-table tbody tr:nth-child(even) td{ background: #FAF8FF; }
+.admin-sub-table tbody tr:hover td{ background: #F3EEFF; }
+.admin-sub-table tr.is-new td:first-child{ box-shadow: inset 4px 0 0 #7C3AED; }
+.admin-sub-table tr.is-done td{ color: #6B7280; }
+.admin-sub-time{ white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.admin-sub-src{ display: inline-block; padding: 3px 10px; border-radius: 999px; background: #EDE9FE; color: #5B21B6; font-size: 12px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.admin-sub-data{ margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
+.admin-sub-data dt{ color: #6B7280; font-size: 13px; }
+.admin-sub-data dd{ margin: 0; font-weight: 600; color: #111827; overflow-wrap: anywhere; }
+.admin-sub-done dd{ color: #6B7280; font-weight: 400; }
+.admin-sub-badge{ display: inline-block; margin-bottom: 8px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.admin-sub-badge.is-new{ background: #7C3AED; color: #fff; }
+.admin-sub-badge.is-done{ background: #E5E7EB; color: #4B5563; }
+.admin-sub-table td .btn{ padding: 6px 14px; font-size: 13px; white-space: nowrap; }
+.admin-sub-dates{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: #374151; }
+.admin-sub-dates input[type=date]{ padding: 6px 8px; border: 1px solid #D1D5DB; border-radius: 8px; font: inherit; }
+.admin-sub-more{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 14px; }
+.admin-sub-more .sub{ margin: 0; }
+.admin-sub-del{ margin-top: 6px; padding: 5px 12px; border: 1px solid #FCA5A5; border-radius: 999px; background: #fff; color: #B91C1C; font: inherit; font-size: 13px; cursor: pointer; }
+.admin-sub-del:hover:not(:disabled){ background: #FEF2F2; }
+.admin-sub-del:disabled{ opacity: .5; cursor: not-allowed; }
+.admin-sub-clean{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
+.admin-sub-clean .admin-sub-del{ margin-top: 0; }
+.admin-sub-clean .sub{ margin: 0; }
+.admin-count{ display: inline-block; min-width: 20px; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: #EF4444; color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }

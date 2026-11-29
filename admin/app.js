@@ -1,6 +1,6 @@
 import { createApp } from "https://unpkg.com/vue@3/dist/vue.esm-browser.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, EmailAuthProvider, reauthenticateWithCredential, updatePassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { doc, getDoc, collection, query, where, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import { auth, db, storage } from "../js/firebase-config.js";
 import { NAV_SECTIONS } from "./nav.js";
 import LoginView from "./views/LoginView.js";
@@ -9,6 +9,7 @@ import PageEditorView from "./views/PageEditorView.js";
 import ScheduleView from "./views/ScheduleView.js";
 import CarouselView from "./views/CarouselView.js";
 import CoursesView from "./views/CoursesView.js";
+import SubmissionsView from "./views/SubmissionsView.js";
 import AdminsView from "./views/AdminsView.js";
 
 function readRoute() {
@@ -17,7 +18,7 @@ function readRoute() {
 }
 
 const App = {
-  components: { LoginView, PagesListView, PageEditorView, ScheduleView, CarouselView, CoursesView, AdminsView },
+  components: { LoginView, PagesListView, PageEditorView, ScheduleView, CarouselView, CoursesView, SubmissionsView, AdminsView },
   data() {
     const route = readRoute();
     return {
@@ -34,6 +35,7 @@ const App = {
       slug: route.slug,
       db, storage,
       NAV_SECTIONS,
+      pending: 0,
     };
   },
   mounted() {
@@ -42,7 +44,13 @@ const App = {
       if (u) {
         const adminDoc = await getDoc(doc(db, "admins", u.uid));
         this.isAdmin = adminDoc.exists();
+        if (this.isAdmin) {
+          this.refreshPending();
+          clearInterval(this._pendingTimer);
+          this._pendingTimer = setInterval(() => this.refreshPending(), 120000);
+        }
       } else {
+        clearInterval(this._pendingTimer);
         this.isAdmin = false;
       }
       this.authChecked = true;
@@ -57,6 +65,13 @@ const App = {
     });
   },
   methods: {
+    // 側邊欄「報名紀錄」旁的未處理數量。用計數查詢，不用把資料一筆筆讀回來，幾乎不花讀取額度
+    async refreshPending() {
+      try {
+        const snap = await getCountFromServer(query(collection(db, "submissions"), where("status", "==", "new")));
+        this.pending = snap.data().count;
+      } catch (_) { /* 沒權限或離線就不顯示數字 */ }
+    },
     navigate(view, slug) {
       this.view = view;
       this.slug = slug || "";
@@ -65,6 +80,7 @@ const App = {
       url.searchParams.set("view", view);
       if (slug) url.searchParams.set("slug", slug); else url.searchParams.delete("slug");
       history.pushState({}, "", url);
+      this.refreshPending();
     },
     async login(email, password) {
       this.loginError = "";
@@ -120,6 +136,7 @@ const App = {
           >
             {{ s.label }}
             <span class="admin-badge" v-if="!s.enabled">即將推出</span>
+            <span class="admin-count" v-else-if="s.id === 'submissions' && pending > 0" :title="pending + ' 筆未處理'">{{ pending > 99 ? '99+' : pending }}</span>
           </button>
         </nav>
         <div class="admin-settings">
@@ -164,6 +181,7 @@ const App = {
         <ScheduleView v-else-if="view === 'team'" key="team" :db="db" group="team" title="團練行事曆" />
         <CarouselView v-else-if="view === 'carousel'" :db="db" />
         <CoursesView v-else-if="view === 'courses'" :db="db" />
+        <SubmissionsView v-else-if="view === 'submissions'" :db="db" @changed="refreshPending" />
         <AdminsView v-else-if="view === 'admins'" :db="db" :user="user" />
         <div v-else>
           <h2>即將推出</h2>

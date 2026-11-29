@@ -12,6 +12,6 @@ export const NAV_SECTIONS = [
   { id: "carousel", label: "輪播圖", enabled: true },
   { id: "courses", label: "課程連結", enabled: true },
   { id: "pages", label: "活動頁面", enabled: false },
-  { id: "submissions", label: "報名紀錄", enabled: false },
+  { id: "submissions", label: "報名紀錄", enabled: true },
   { id: "settings", label: "網站設定", enabled: false },
 ];
