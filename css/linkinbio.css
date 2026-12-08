@@ -654,3 +654,31 @@
 .cd-s-btn{ padding: 9px 22px; border-radius: 999px; font-size: 14px; letter-spacing: .1em; }
 .cd-s-btn.btn-primary{ background: #6D28D9; color: #fff; box-shadow: 0 4px 12px rgba(109,40,217,0.25); }
 .cd-s-btn.btn-primary:hover{ background: #5B21B6; color: #fff; }
+
+/* 展開行事曆按鈕、只顯示訊息的視窗 */
+.cd-cal-toggle::after{ content: "⌄"; margin-left: 8px; }
+.cd-cal-toggle[aria-expanded="true"]::after{ content: "⌃"; }
+.cd-cal-panel{ margin-top: 6px; }
+.cd-s-btn:disabled{ opacity: .45; cursor: default; }
+.booking-session{ margin: 0 0 14px; font-weight: 700; font-size: 15px; }
+.booking-actions{ display: grid; gap: 10px; }
+
+/* 預約月曆：紫＝中午以後的場次，棕橘＝早上場 */
+.cd-cal-hint{ margin: 14px 4px 0; font-size: 13px; color: #6B7280; text-align: center; }
+.cd-month{ margin: 22px 0 8px; }
+.cd-month-title{ margin-bottom: 14px; text-align: center; font-size: 19px; font-weight: 800; color: var(--navy); }
+.cd-month-grid{ display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 7px; }
+.cd-month-week{ padding-bottom: 4px; text-align: center; font-size: 12.5px; font-weight: 700; color: #B2BEC3; }
+.cd-day{ display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; aspect-ratio: 1; min-width: 0; padding: 0; border: 2px solid transparent; border-radius: 10px; background: #F8F9FA; font: inherit; color: #D3D9DC; }
+.cd-day:empty{ background: none; }
+.cd-day-num{ font-size: 15px; font-weight: 700; line-height: 1.1; }
+.cd-day-time{ font-size: 10px; font-weight: 700; line-height: 1.1; white-space: nowrap; }
+.cd-day.has-session{ --c: #6D28D9; border-color: var(--c); background: #fff; color: var(--navy); cursor: pointer; }
+.cd-day.has-session .cd-day-time{ color: var(--c); }
+.cd-day.is-morning{ --c: #B45309; }
+.cd-day.is-full{ --c: #B2BEC3; color: #B2BEC3; }
+.cd-day.on{ background: var(--c); color: #fff; }
+.cd-day.on .cd-day-time{ color: #fff; }
+.cd-day-sessions{ margin: 12px 0 4px; padding: 0 8px; border-radius: 12px; background: #F5F3FF; }
+.cd-day-sessions .cd-sched{ margin: 0; }
+.cd-day.has-session:disabled{ cursor: default; }

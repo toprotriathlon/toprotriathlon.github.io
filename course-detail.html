@@ -7,7 +7,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/linkinbio.css?v=46">
+<link rel="stylesheet" href="css/linkinbio.css?v=51">
 </head>
 <body class="lib-body">
 
@@ -21,49 +21,58 @@
 </div>
 
 <script type="module">
-  import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+  import { doc, getDoc, getDocs, collection, query, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
   import { db } from "./js/firebase-config.js";
-  import { renderCourseBlocks, legacyBlocks, safeUrl } from "./js/course-blocks.js";
+  import { renderCoursePage, renderMenuCard } from "./js/course-blocks.js?v=5";
 
   var box = document.getElementById('courseDetail');
   function msg(t) { box.innerHTML = ''; var p = document.createElement('p'); p.className = 'sched-empty'; p.textContent = t; box.appendChild(p); }
 
-  try {
-    var id = new URLSearchParams(location.search).get('id');
-    if (!id) { msg('找不到這個課程。'); }
-    else {
-      var snap = await getDoc(doc(db, 'course_cards', id));
-      var c = snap.exists() ? snap.data() : null;
-      if (!c || !c.pageOn) { msg('找不到這個課程。'); }
+  var params = new URLSearchParams(location.search);
+  if (params.get('preview') === '1' && window.parent !== window) {
+    // 後台「課程連結」的即時預覽：內容由後台用 postMessage 傳進來，不讀資料庫、不送出報名
+    document.querySelector('.event-back').style.display = 'none';
+    var openCalendars = new Set();
+    window.addEventListener('message', function (e) {
+      if (e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'course-preview') return;
+      if (e.data.mode === 'card') renderMenuCard(box, e.data.card);
+      else renderCoursePage(box, e.data.card, { db: null, cardId: 'preview', preview: true, openCalendars: openCalendars });
+    });
+    window.parent.postMessage({ type: 'preview-ready' }, location.origin);
+  } else {
+    var chat = document.createElement('script');
+    chat.src = 'js/line-chat.js';
+    document.body.appendChild(chat);
+    try {
+      var id = params.get('id');
+      if (!id) { msg('找不到這個課程。'); }
       else {
-        document.title = (c.label || '課程介紹') + '｜TO PRO 桃園鐵人三項俱樂部';
-        box.innerHTML = '';
-        var ttl = (c.pageTitle || c.label || '').trim();
-        if (ttl) {
-          var h = document.createElement('h1');
-          h.className = 'course-detail-title';
-          h.textContent = ttl;
-          box.appendChild(h);
+        var snap = await getDoc(doc(db, 'course_cards', id));
+        var c = snap.exists() ? snap.data() : null;
+        if (!c || !c.pageOn) { msg('找不到這個課程。'); }
+        else {
+          document.title = (c.label || '課程介紹') + '｜TO PRO 桃園鐵人三項俱樂部';
+          // 各場次目前已報名人數；讀不到時頁面照常顯示
+          var seats = new Map();
+          try {
+            var q = await getDocs(query(collection(db, 'session_seats'), where('cardId', '==', id)));
+            q.forEach(function (d) { seats.set(d.data().sessionId, d.data().count || 0); });
+          } catch (e) { console.warn('session_seats 讀取失敗', e); }
+          var opts = { db: db, cardId: id, seats: seats, openCalendars: new Set() };
+          // 報名成功（或發現剛額滿）後更新人數並重畫月曆
+          opts.onBooked = function (sessionId, full) {
+            seats.set(sessionId, full ? Infinity : (seats.get(sessionId) || 0) + 1);
+            renderCoursePage(box, c, opts);
+          };
+          renderCoursePage(box, c, opts);
         }
-        var imgOk = c.image && (safeUrl(c.image) || /^data:image\/(jpeg|png|webp);base64,/i.test(c.image));
-        if (imgOk) {
-          var im = document.createElement('img');
-          im.className = 'course-detail-img';
-          im.src = c.image.trim();
-          im.alt = c.label || '';
-          box.appendChild(im);
-        }
-        // 後台「自訂元件」(blocks)；還沒用過的舊卡片就用舊欄位組出等效內容
-        var blocks = Array.isArray(c.blocks) ? c.blocks : legacyBlocks(c);
-        renderCourseBlocks(box, blocks, { db: db, cardId: id, courseLabel: c.label || '' });
       }
+    } catch (e) {
+      console.warn('course_cards 讀取失敗', e);
+      msg('載入失敗，請稍後再試。');
     }
-  } catch (e) {
-    console.warn('course_cards 讀取失敗', e);
-    msg('載入失敗，請稍後再試。');
   }
 </script>
 
-<script src="js/line-chat.js"></script>
 </body>
 </html>

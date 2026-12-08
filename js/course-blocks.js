@@ -1,7 +1,28 @@
 // 課程內頁的自訂元件：標題 / 內文 / 列表（每列可附按鈕）/ 獨立按鈕。
-// 按鈕有兩種動作：link（開新分頁）、booking（跳出預約視窗，欄位由後台自訂，送出後寫入 submissions）。
+// 按鈕有三種動作：
+//   booking  跳出視窗（說明文字；collect 開啟時附報名表單，送出後寫入 submissions）
+//   calendar 在按鈕下方展開場次清單 sessions，每一堂各自預約
+//   link     開新分頁
 // 資料存在 course_cards 文件的 blocks 陣列。後台編輯器 (admin/components/CourseBlocksEditor.js) 與前台 (course-detail.html) 共用這份格式。
-import { collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { collection, doc, addDoc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// 有人數上限的場次，另外在 session_seats 記「已報名幾人」（公開可讀，不含個資）
+export function seatId(cardId, sessionId) {
+  return cardId + "_" + sessionId;
+}
+
+// 佔一個名額並寫入報名紀錄，兩件事一起成功或一起失敗；滿了丟 SESSION_FULL
+async function bookSeat(db, id, record) {
+  await runTransaction(db, async (tx) => {
+    const ref = doc(db, "session_seats", id);
+    const snap = await tx.get(ref);
+    if (!snap.exists()) throw new Error("NO_SEAT_DOC");
+    const { count = 0, capacity } = snap.data();
+    if (count >= capacity) throw new Error("SESSION_FULL");
+    tx.update(ref, { count: count + 1 });
+    tx.set(doc(collection(db, "submissions")), { ...record, seatId: id });
+  });
+}
 
 export const FIELD_TYPES = [
   { id: "text", label: "單行文字" },
@@ -41,7 +62,8 @@ function optionList(f) {
 
 // ---- 預約視窗 ----
 function openBooking(button, ctx) {
-  const fields = (button.fields || []).filter((f) => (f.label || "").trim());
+  const collect = button.collect !== false;
+  const fields = collect ? (button.fields || []).filter((f) => (f.label || "").trim()) : [];
   const overlay = el("div", "booking-overlay");
   const dlg = el("div", "booking-dialog");
   dlg.setAttribute("role", "dialog");
@@ -61,6 +83,28 @@ function openBooking(button, ctx) {
   dlg.appendChild(el("h2", "booking-title", button.title || button.label || "預約"));
   // 後台填的說明（小字）：換行會照樣顯示
   if ((button.note || "").trim()) dlg.appendChild(el("p", "booking-note", button.note.trim()));
+
+  // 行事曆的某一堂：在視窗裡顯示選到的是哪一堂
+  if (button.action === "calendar" && ctx.itemText) dlg.appendChild(el("p", "booking-session", [ctx.itemText, ctx.itemTag].filter(Boolean).join("｜")));
+
+  // 只顯示訊息、不收資料
+  if (!collect) {
+    const actions = el("div", "booking-actions");
+    if ((button.linkLabel || "").trim() && safeUrl(button.url)) {
+      const a = el("a", "btn btn-primary event-cta", button.linkLabel.trim());
+      a.href = button.url.trim();
+      a.target = "_blank";
+      a.rel = "noopener";
+      actions.appendChild(a);
+    }
+    const done = el("button", "btn btn-outline event-cta", "關閉");
+    done.type = "button";
+    done.addEventListener("click", close);
+    actions.appendChild(done);
+    dlg.appendChild(actions);
+    document.body.appendChild(overlay);
+    return;
+  }
 
   const form = document.createElement("form");
   form.noValidate = true;
@@ -110,24 +154,36 @@ function openBooking(button, ctx) {
     }
     submit.disabled = true;
     try {
-      await addDoc(collection(ctx.db, "submissions"), {
+      const record = {
         pageSlug: "course:" + ctx.cardId,
         formId: ctx.courseLabel + (button.label ? "｜" + button.label : "") + (ctx.itemText ? "｜" + ctx.itemText : ""),
         data,
         submittedAt: serverTimestamp(),
         status: "new",
         userAgent: navigator.userAgent,
-      });
+      };
+      if (!ctx.preview) {
+        if (ctx.seat) await bookSeat(ctx.db, ctx.seat, record);
+        else await addDoc(collection(ctx.db, "submissions"), record);
+        if (ctx.seat && ctx.onBooked) ctx.onBooked(ctx.sessionId);
+      }
       form.remove();
       const ok = el("div", "booking-success");
       ok.appendChild(el("div", "check", "✓"));
       ok.appendChild(el("p", null, button.successMessage || "預約已送出，我們會盡快與你聯絡！"));
+      if (ctx.preview) ok.appendChild(el("p", "booking-note", "（預覽模式，沒有真的送出資料）"));
       const done = el("button", "btn btn-outline event-cta", "關閉");
       done.type = "button";
       done.addEventListener("click", close);
       ok.appendChild(done);
       dlg.appendChild(ok);
-    } catch (_) {
+    } catch (e) {
+      if (e && e.message === "SESSION_FULL") {
+        err.textContent = "很抱歉，這一堂剛剛額滿了，請改選其他時段。";
+        err.hidden = false;
+        if (ctx.onBooked) ctx.onBooked(ctx.sessionId, true);
+        return;
+      }
       err.textContent = "送出失敗，請確認網路連線後再試一次；若持續發生，請直接透過 LINE 聯絡我們。";
       err.hidden = false;
       submit.disabled = false;
@@ -139,8 +195,128 @@ function openBooking(button, ctx) {
   if (first) first.focus();
 }
 
+export function todayString() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+// 打開某一堂的預約表單
+function bookSession(button, s, ctx) {
+  const [, m, d] = s.date.split("-");
+  const itemText = [Number(m) + "/" + Number(d), (s.time || "").trim(), (s.desc || "").trim()].filter(Boolean).join(" ");
+  const seat = s.capacity > 0 ? seatId(ctx.cardId, s.id) : "";
+  openBooking(button, { ...ctx, itemText, itemTag: (s.tag || "").trim(), seat, sessionId: s.id });
+}
+
+// 同一天有兩堂以上時的場次清單，每一堂一顆「預約」
+function renderDaySessions(button, sessions, ctx) {
+  const ul = el("ul", "cd-sched");
+  sessions.forEach((s) => {
+    const li = renderSchedItem(s, ctx, true);
+    const act = el("div", "cd-s-act");
+    const b = el("button", "btn btn-primary cd-s-btn", s.full ? "已額滿" : "預約");
+    b.type = "button";
+    b.disabled = !!s.full;
+    b.addEventListener("click", () => bookSession(button, s, ctx));
+    act.appendChild(b);
+    li.appendChild(act);
+    ul.appendChild(li);
+  });
+  return ul;
+}
+
+// 一個月的月曆：有場次的日期可以點，格子裡顯示開始時間
+function renderMonth(ym, byDate, onPick) {
+  const [y, m] = ym.split("-").map(Number);
+  const box = el("div", "cd-month");
+  box.appendChild(el("div", "cd-month-title", y + "年" + m + "月"));
+  const grid = el("div", "cd-month-grid");
+  [...WEEK].forEach((w) => grid.appendChild(el("span", "cd-month-week", w)));
+  for (let i = new Date(y, m - 1, 1).getDay(); i > 0; i--) grid.appendChild(el("span"));
+  const last = new Date(y, m, 0).getDate();
+  for (let d = 1; d <= last; d++) {
+    const date = ym + "-" + String(d).padStart(2, "0");
+    const list = byDate.get(date);
+    const cell = el(list ? "button" : "span", "cd-day");
+    cell.appendChild(el("span", "cd-day-num", String(d)));
+    if (list) {
+      cell.type = "button";
+      cell.dataset.date = date;
+      const full = list.every((s) => s.full);
+      const start = (/\d{1,2}:\d{2}/.exec(list[0].time || "") || [""])[0];
+      cell.classList.add("has-session");
+      if (start && parseInt(start, 10) < 12) cell.classList.add("is-morning");
+      if (full) cell.classList.add("is-full");
+      cell.appendChild(el("span", "cd-day-time", full ? "額滿" : list.length > 1 ? list.length + "堂" : start || "可約"));
+      cell.disabled = full;
+      cell.addEventListener("click", () => onPick(date, box));
+    }
+    grid.appendChild(cell);
+  }
+  box.appendChild(grid);
+  return box;
+}
+
+// 「展開行事曆」按鈕：回傳按鈕＋下方可收合的月曆。過期的場次不顯示，只列出有場次的月份。
+function renderCalendar(button, ctx, extraClass) {
+  const wrap = el("div", "cd-cal");
+  const toggle = el("button", "btn btn-primary cd-cal-toggle " + (extraClass || ""), button.label.trim());
+  toggle.type = "button";
+  const panel = el("div", "cd-cal-panel");
+
+  const today = todayString();
+  const byDate = new Map();
+  (button.sessions || [])
+    .filter((s) => s.date && s.date >= today)
+    .sort((a, b) => (a.date + (a.time || "").padStart(11, "0")).localeCompare(b.date + (b.time || "").padStart(11, "0")))
+    // 後台手動勾的「已額滿」，或報名人數到上限
+    .map((s) => ({ ...s, full: !!s.full || (s.capacity > 0 && ((ctx.seats && ctx.seats.get(s.id)) || 0) >= s.capacity) }))
+    .forEach((s) => byDate.set(s.date, [...(byDate.get(s.date) || []), s]));
+
+  const day = el("div", "cd-day-sessions");
+  const selKey = "sel:" + ctx.blockId + ":";
+  const pick = (date, month) => {
+    // 當天只有一堂：直接跳出表單
+    if (byDate.get(date).length === 1) {
+      day.remove();
+      panel.querySelectorAll(".cd-day.on").forEach((n) => n.classList.remove("on"));
+      if (ctx.openCalendars) [...ctx.openCalendars].filter((k) => k.startsWith(selKey)).forEach((k) => ctx.openCalendars.delete(k));
+      bookSession(button, byDate.get(date)[0], ctx);
+      return;
+    }
+    panel.querySelectorAll(".cd-day.on").forEach((n) => n.classList.remove("on"));
+    month.querySelector('[data-date="' + date + '"]').classList.add("on");
+    day.replaceChildren(renderDaySessions(button, byDate.get(date), ctx));
+    month.after(day);
+    if (ctx.openCalendars) {
+      [...ctx.openCalendars].filter((k) => k.startsWith(selKey)).forEach((k) => ctx.openCalendars.delete(k));
+      ctx.openCalendars.add(selKey + date);
+    }
+  };
+  if (byDate.size) {
+    panel.appendChild(el("p", "cd-cal-hint", "點選日期即可預約"));
+    // 一次只顯示兩個月（從最近有場次的月份起算），之後的月份隨時間遞補
+    [...new Set([...byDate.keys()].map((d) => d.slice(0, 7)))].slice(0, 2).forEach((ym) => panel.appendChild(renderMonth(ym, byDate, pick)));
+    const kept = ctx.openCalendars && [...byDate.keys()].find((d) => ctx.openCalendars.has(selKey + d) && panel.querySelector('[data-date="' + d + '"]'));
+    if (kept) pick(kept, panel.querySelector('[data-date="' + kept + '"]').closest(".cd-month"));
+  } else panel.appendChild(el("p", "sched-empty", "目前沒有可預約的場次。"));
+
+  // ctx.openCalendars：後台預覽每次打字都會重畫，用它記住哪個行事曆是展開的
+  const set = (open) => {
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (ctx.openCalendars) ctx.openCalendars[open ? "add" : "delete"](ctx.blockId);
+  };
+  toggle.addEventListener("click", () => set(panel.hidden));
+  set(!!(ctx.openCalendars && ctx.openCalendars.has(ctx.blockId)));
+  wrap.appendChild(toggle);
+  wrap.appendChild(panel);
+  return wrap;
+}
+
 function renderButton(button, ctx, extraClass) {
   if (!button || !(button.label || "").trim()) return null;
+  if (button.action === "calendar") return renderCalendar(button, ctx, extraClass);
   if (button.action === "booking") {
     const b = el("button", "btn btn-primary " + (extraClass || ""), button.label.trim());
     b.type = "button";
@@ -192,9 +368,9 @@ function renderSchedItem(it, ctx, showDate) {
 }
 
 // 把 blocks 畫進 box（會先清空）。全部用 textContent，後台輸入的文字一律當純文字。
-export function renderCourseBlocks(box, blocks, { db, cardId, courseLabel }) {
+export function renderCourseBlocks(box, blocks, { db, cardId, courseLabel, preview, openCalendars, seats, onBooked }) {
   (blocks || []).forEach((b) => {
-    const ctx = { db, cardId, courseLabel: courseLabel || "" };
+    const ctx = { db, cardId, courseLabel: courseLabel || "", preview, openCalendars, seats, onBooked, blockId: b.id };
     if (b.type === "heading" && (b.text || "").trim()) {
       box.appendChild(el("h1", "course-detail-title", b.text.trim()));
     } else if (b.type === "subheading" && (b.text || "").trim()) {
@@ -228,4 +404,45 @@ export function renderCourseBlocks(box, blocks, { db, cardId, courseLabel }) {
       if (btn) box.appendChild(btn);
     }
   });
+}
+
+// 整個課程內頁：大標題、封面圖、自訂元件。前台與後台預覽共用。
+export function renderCoursePage(box, c, opts) {
+  box.innerHTML = "";
+  const title = (c.pageTitle || c.label || "").trim();
+  if (title) box.appendChild(el("h1", "course-detail-title", title));
+  if (safeImage(c.image)) {
+    const im = el("img", "course-detail-img");
+    im.src = c.image.trim();
+    im.alt = c.label || "";
+    box.appendChild(im);
+  }
+  // 還沒用過自訂元件的舊卡片，就用舊欄位組出等效內容
+  const blocks = Array.isArray(c.blocks) ? c.blocks : legacyBlocks(c);
+  renderCourseBlocks(box, blocks, { ...opts, courseLabel: c.label || "" });
+}
+
+export function safeImage(src) {
+  return !!src && (safeUrl(src) || /^data:image\/(jpeg|png|webp);base64,/i.test(src));
+}
+
+// linkinbio 下拉選單裡的卡片長相（後台預覽用，結構要跟 linkinbio.html 一致）
+export function renderMenuCard(box, c) {
+  box.innerHTML = "";
+  const list = el("div", "course-info-cards");
+  const a = el("div", "course-info-card");
+  if (safeImage(c.image)) {
+    a.classList.add("has-cover");
+    const wrap = el("span", "course-cover");
+    const im = el("img");
+    im.src = c.image.trim();
+    im.alt = "";
+    wrap.appendChild(im);
+    const text = { open: "報名中", full: "已額滿", closed: "未開放" }[c.status];
+    if (text) wrap.appendChild(el("span", "course-badge course-badge-" + c.status, text));
+    a.appendChild(wrap);
+  }
+  a.appendChild(el("span", "course-title", (c.label || "").trim() || "（尚未填名稱）"));
+  list.appendChild(a);
+  box.appendChild(list);
 }

@@ -180,7 +180,7 @@ const App = {
         <ScheduleView v-else-if="view === 'monthly'" key="monthly" :db="db" group="monthly" title="當月特別活動" />
         <ScheduleView v-else-if="view === 'team'" key="team" :db="db" group="team" title="團練行事曆" />
         <CarouselView v-else-if="view === 'carousel'" :db="db" />
-        <CoursesView v-else-if="view === 'courses'" :db="db" />
+        <CoursesView v-else-if="view === 'courses'" :db="db" :user="user" />
         <SubmissionsView v-else-if="view === 'submissions'" :db="db" @changed="refreshPending" />
         <AdminsView v-else-if="view === 'admins'" :db="db" :user="user" />
         <div v-else>

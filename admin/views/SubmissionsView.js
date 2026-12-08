@@ -1,5 +1,5 @@
 // 後台「報名紀錄」：列出 submissions（課程內頁的預約表單、活動頁面的報名表單），可標記已處理、匯出 CSV。
-import { collection, getDocs, doc, updateDoc, deleteDoc, writeBatch, query, orderBy, limit, where, startAfter, Timestamp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { collection, getDocs, doc, updateDoc, deleteDoc, writeBatch, query, orderBy, limit, where, startAfter, Timestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 const RULES_HINT = "沒有權限讀取報名紀錄。請確認 Firestore 規則允許管理者讀取、更新 submissions。";
 
@@ -18,7 +18,7 @@ function dayStart(str, endOfDay) {
 }
 function toRow(d) {
   const x = d.data();
-  return { id: d.id, source: x.formId || x.pageSlug || "", pageSlug: x.pageSlug || "", at: fmt(x.submittedAt), status: x.status || "new", data: x.data || {} };
+  return { id: d.id, source: x.formId || x.pageSlug || "", pageSlug: x.pageSlug || "", at: fmt(x.submittedAt), status: x.status || "new", data: x.data || {}, seatId: x.seatId || "" };
 }
 function show(v) {
   return Array.isArray(v) ? v.join("、") : String(v ?? "");
@@ -103,10 +103,18 @@ export default {
       return all;
     },
     async removeOne(r) {
-      if (!confirm(`確定要刪除這筆報名紀錄嗎？\n\n${r.at}｜${r.source}\n${this.entries(r).map(([k, v]) => k + "：" + v).join("\n")}\n\n刪除後無法還原。`)) return;
+      if (!confirm(`確定要刪除這筆報名紀錄嗎？\n\n${r.at}｜${r.source}\n${this.entries(r).map(([k, v]) => k + "：" + v).join("\n")}\n\n${r.seatId ? "這筆佔用的場次名額會一併釋出。" : ""}刪除後無法還原。`)) return;
       this.err = "";
       try {
-        await deleteDoc(doc(this.db, "submissions", r.id));
+        if (r.seatId) {
+          // 取消預約：刪紀錄的同時把名額還回去
+          await runTransaction(this.db, async (tx) => {
+            const seat = doc(this.db, "session_seats", r.seatId);
+            const snap = await tx.get(seat);
+            if (snap.exists() && snap.data().count > 0) tx.update(seat, { count: snap.data().count - 1 });
+            tx.delete(doc(this.db, "submissions", r.id));
+          });
+        } else await deleteDoc(doc(this.db, "submissions", r.id));
         this.rows.splice(this.rows.indexOf(r), 1);
         this.$emit("changed");
       } catch (e) {
@@ -125,7 +133,7 @@ export default {
           return;
         }
         const range = this.from || this.to ? `${this.from || "最早"} ～ ${this.to || "今天"}` : "全部日期";
-        if (!confirm(`日期範圍：${range}\n將刪除 ${targets.length} 筆「已處理」的報名紀錄。\n\n刪除後無法還原，建議先按「匯出 CSV」備份。\n確定要刪除嗎？`)) {
+        if (!confirm(`日期範圍：${range}\n將刪除 ${targets.length} 筆「已處理」的報名紀錄。\n\n批次刪除不會釋出場次名額（要取消某人的預約請單筆刪除）。\n刪除後無法還原，建議先按「匯出 CSV」備份。\n確定要刪除嗎？`)) {
           this.deleting = false;
           return;
         }
