@@ -682,3 +682,5 @@
 .cd-day-sessions{ margin: 12px 0 4px; padding: 0 8px; border-radius: 12px; background: #F5F3FF; }
 .cd-day-sessions .cd-sched{ margin: 0; }
 .cd-day.has-session:disabled{ cursor: default; }
+/* 未開放／已額滿時停用的按鈕 */
+.course-detail .btn:disabled, .course-detail .btn:disabled:hover{ background: #D1D5DB; color: #6B7280; box-shadow: none; transform: none; cursor: not-allowed; }

@@ -7,7 +7,7 @@
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="stylesheet" href="css/style.css">
-<link rel="stylesheet" href="css/linkinbio.css?v=51">
+<link rel="stylesheet" href="css/linkinbio.css?v=52">
 </head>
 <body class="lib-body">
 
@@ -23,7 +23,7 @@
 <script type="module">
   import { doc, getDoc, getDocs, collection, query, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
   import { db } from "./js/firebase-config.js";
-  import { renderCoursePage, renderMenuCard } from "./js/course-blocks.js?v=5";
+  import { renderCoursePage, renderMenuCard } from "./js/course-blocks.js?v=6";
 
   var box = document.getElementById('courseDetail');
   function msg(t) { box.innerHTML = ''; var p = document.createElement('p'); p.className = 'sched-empty'; p.textContent = t; box.appendChild(p); }

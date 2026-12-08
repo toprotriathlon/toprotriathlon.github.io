@@ -316,6 +316,14 @@ function renderCalendar(button, ctx, extraClass) {
 
 function renderButton(button, ctx, extraClass) {
   if (!button || !(button.label || "").trim()) return null;
+  // 課程「未開放」或「已額滿」：按鈕照樣顯示，但不能按
+  if (ctx.closed) {
+    if (button.action === "link" && !safeUrl(button.url)) return null;
+    const off = el("button", "btn btn-primary " + (extraClass || ""), button.label.trim());
+    off.type = "button";
+    off.disabled = true;
+    return off;
+  }
   if (button.action === "calendar") return renderCalendar(button, ctx, extraClass);
   if (button.action === "booking") {
     const b = el("button", "btn btn-primary " + (extraClass || ""), button.label.trim());
@@ -368,9 +376,9 @@ function renderSchedItem(it, ctx, showDate) {
 }
 
 // 把 blocks 畫進 box（會先清空）。全部用 textContent，後台輸入的文字一律當純文字。
-export function renderCourseBlocks(box, blocks, { db, cardId, courseLabel, preview, openCalendars, seats, onBooked }) {
+export function renderCourseBlocks(box, blocks, { db, cardId, courseLabel, preview, openCalendars, seats, onBooked, closed }) {
   (blocks || []).forEach((b) => {
-    const ctx = { db, cardId, courseLabel: courseLabel || "", preview, openCalendars, seats, onBooked, blockId: b.id };
+    const ctx = { db, cardId, courseLabel: courseLabel || "", preview, openCalendars, seats, onBooked, closed, blockId: b.id };
     if (b.type === "heading" && (b.text || "").trim()) {
       box.appendChild(el("h1", "course-detail-title", b.text.trim()));
     } else if (b.type === "subheading" && (b.text || "").trim()) {
@@ -419,7 +427,8 @@ export function renderCoursePage(box, c, opts) {
   }
   // 還沒用過自訂元件的舊卡片，就用舊欄位組出等效內容
   const blocks = Array.isArray(c.blocks) ? c.blocks : legacyBlocks(c);
-  renderCourseBlocks(box, blocks, { ...opts, courseLabel: c.label || "" });
+  // 跟後台的狀態標籤一致：只有「報名中」可以按（沒設過狀態的後台也顯示為未開放）
+  renderCourseBlocks(box, blocks, { ...opts, courseLabel: c.label || "", closed: c.status !== "open" });
 }
 
 export function safeImage(src) {

@@ -558,7 +558,7 @@ export default {
               </div>
             </div>
             <div class="form-row">
-              <label>狀態標籤（有封面照片才會顯示）</label>
+              <label>狀態（「未開放」「已額滿」時，介紹頁裡的按鈕都不能按；標籤有封面照片才會顯示）</label>
               <div class="admin-status-toggle">
                 <button type="button" :class="{ on: selected.status === 'open' }" @click="setStatus(selected, 'open')">報名中</button>
                 <button type="button" :class="{ on: selected.status === 'full' }" @click="setStatus(selected, 'full')">已額滿</button>
@@ -592,7 +592,7 @@ export default {
             <button type="button" :class="{ on: previewMode === 'page' }" @click="previewMode = 'page'">介紹頁</button>
             <button type="button" :class="{ on: previewMode === 'card' }" @click="previewMode = 'card'">主頁卡片</button>
           </div>
-          <iframe ref="previewFrame" src="course-detail.html?preview=1&v=5" title="預覽"></iframe>
+          <iframe ref="previewFrame" src="course-detail.html?preview=1&v=6" title="預覽"></iframe>
         </div>
       </div>
     </div>
