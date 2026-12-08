@@ -30,6 +30,36 @@ function datesBetween(from, to, weekdays) {
 
 const MAX_SESSIONS = 200; // 全部存在同一份文件裡，避免超過大小上限
 
+// 固定時段：這幾個欄位改了會套用到它底下沒有單獨調整過的場次
+const SHARED = ["time", "capacity", "desc", "tag"];
+
+function newSlot() {
+  return { id: newId("sl"), days: [], time: "", capacity: 0, desc: "", tag: "", from: todayString(), to: "", skip: [] };
+}
+
+// 以前建立、還沒有固定時段的場次，依相同的時間／上限／說明／標籤歸成時段
+function adoptSessions(button, today) {
+  const groups = new Map();
+  button.sessions
+    .filter((x) => !x.slotId && x.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .forEach((x) => {
+      const key = JSON.stringify(SHARED.map((k) => x[k] || ""));
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(x);
+    });
+  for (const list of groups.values()) {
+    const first = list[0];
+    const days = [...new Set(list.map((x) => new Date(x.date + "T00:00:00Z").getUTCDay()))].sort();
+    const slot = { ...newSlot(), days, time: first.time || "", capacity: first.capacity || 0, desc: first.desc || "", tag: first.tag || "", from: first.date, to: list[list.length - 1].date };
+    // 期間內原本就沒開的日子，記成停課，之後調整時不會自己長回來
+    const have = new Set(list.map((x) => x.date));
+    slot.skip = datesBetween(slot.from, slot.to, days).filter((d) => !have.has(d));
+    list.forEach((x) => { x.slotId = slot.id; });
+    button.slots.push(slot);
+  }
+}
+
 function newItem() {
   return { id: newId("li"), text: "", date: "", time: "", desc: "", tag: "", button: null };
 }
@@ -95,7 +125,10 @@ const ButtonEditor = {
   props: { button: Object, noCalendar: Boolean, seats: { type: Object, default: () => ({}) } },
   emits: ["change"],
   data() {
-    return { today: todayString(), WEEK: [..."日一二三四五六"], gen: { days: [], time: "", desc: "", tag: "", capacity: "", from: todayString(), to: "" }, genMsg: "", listOpen: false };
+    return { today: todayString(), WEEK: [..."日一二三四五六"], slotMsg: "", listOpen: false };
+  },
+  created() {
+    if (this.button.action === "calendar") this.prepareSlots();
   },
   methods: {
     touch() { this.$emit("change"); },
@@ -105,36 +138,83 @@ const ButtonEditor = {
         if (!this.button.fields || !this.button.fields.length) this.button.fields = defaultFields();
         if (!this.button.sessions) this.button.sessions = [];
       }
+      if (a === "calendar") this.prepareSlots();
+      this.touch();
+    },
+    prepareSlots() {
+      if (!this.button.sessions) this.button.sessions = [];
+      if (!this.button.slots) this.button.slots = [];
+      adoptSessions(this.button, this.today);
+      if (!this.button.slots.length) this.button.slots.push(newSlot());
+    },
+    slotSessions(slot) {
+      return this.button.sessions.filter((x) => x.slotId === slot.id && x.date >= this.today);
+    },
+    // 時間、人數、說明、標籤：套用到這個時段所有沒單獨調整過的場次
+    applyShared(slot) {
+      this.button.sessions.filter((x) => x.slotId === slot.id && !x.custom && x.date >= this.today)
+        .forEach((x) => SHARED.forEach((k) => { x[k] = slot[k]; }));
+      this.touch();
+    },
+    toggleDay(slot, d) {
+      const i = slot.days.indexOf(d);
+      if (i < 0) slot.days.push(d); else slot.days.splice(i, 1);
+      this.syncDates(slot);
+    },
+    // 星期或期間變了：補上缺的日期、移除不再符合的。已有人報名或單獨調整過的場次保留
+    syncDates(slot) {
+      this.slotMsg = "";
+      this.touch();
+      // 日期還沒打完（例如年份只打到一半）時先不動
+      if (!slot.to || slot.to < this.today || !slot.from) return;
+      const from = slot.from > this.today ? slot.from : this.today;
+      const want = new Set(datesBetween(from, slot.to, slot.days).filter((d) => !slot.skip.includes(d)));
+      const keep = this.button.sessions.filter((x) => x.slotId !== slot.id || x.date < this.today || want.has(x.date) || x.custom || this.seats[x.id] > 0);
+      const have = new Set(keep.filter((x) => x.slotId === slot.id).map((x) => x.date));
+      const add = [...want].filter((d) => !have.has(d));
+      if (keep.length + add.length > MAX_SESSIONS) { this.slotMsg = `場次最多 ${MAX_SESSIONS} 堂，請縮短期間。`; return; }
+      add.forEach((date) => keep.push({ id: newId("s"), slotId: slot.id, date, time: slot.time, capacity: slot.capacity, desc: slot.desc, tag: slot.tag, full: false }));
+      this.button.sessions = keep.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    },
+    addSlot() { this.button.slots.push(newSlot()); this.touch(); },
+    removeSlot(slot) {
+      const list = this.slotSessions(slot);
+      const booked = list.filter((x) => this.seats[x.id] > 0).length;
+      if (list.length && !confirm(`確定要刪除這個時段嗎？它的 ${list.length} 堂場次會一起移除${booked ? `，其中 ${booked} 堂已經有人報名` : ""}。`)) return;
+      this.button.sessions = this.button.sessions.filter((x) => x.slotId !== slot.id || x.date < this.today);
+      this.button.slots.splice(this.button.slots.indexOf(slot), 1);
+      this.touch();
+    },
+    // 單獨改過的場次，之後不再跟著固定時段變動
+    editSession(x) {
+      if (x.slotId) x.custom = true;
+      this.touch();
+    },
+    resetSession(x) {
+      const slot = this.button.slots.find((g) => g.id === x.slotId);
+      if (!slot) return;
+      SHARED.forEach((k) => { x[k] = slot[k]; });
+      x.custom = false;
       this.touch();
     },
     addSession() {
-      this.button.sessions.push({ id: newId("s"), date: "", time: "", desc: "", tag: "", full: false, capacity: Number(this.gen.capacity) || 0 });
+      this.button.sessions.push({ id: newId("s"), date: "", time: "", desc: "", tag: "", full: false, capacity: 0 });
       this.listOpen = true;
-      this.touch();
-    },
-    toggleDay(d) {
-      const i = this.gen.days.indexOf(d);
-      if (i < 0) this.gen.days.push(d); else this.gen.days.splice(i, 1);
-    },
-    // 固定每週開課：一次產生整段期間的場次，已經有的（同日期同時間）不重複加
-    generate() {
-      const g = this.gen;
-      if (!g.days.length || !g.from || !g.to) { this.genMsg = "請選星期幾、開始和結束日期。"; return; }
-      const time = g.time.trim();
-      const have = new Set(this.button.sessions.map((x) => x.date + "|" + (x.time || "").trim()));
-      const dates = datesBetween(g.from, g.to, g.days).filter((d) => !have.has(d + "|" + time));
-      if (!dates.length) { this.genMsg = "這段期間沒有可以新增的日期。"; return; }
-      if (this.button.sessions.length + dates.length > MAX_SESSIONS) { this.genMsg = `場次最多 ${MAX_SESSIONS} 堂，請縮短期間或刪掉舊場次。`; return; }
-      dates.forEach((date) => this.button.sessions.push({ id: newId("s"), date, time, desc: g.desc.trim(), tag: g.tag.trim(), full: false, capacity: Number(g.capacity) || 0 }));
-      this.button.sessions.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
-      this.genMsg = `已新增 ${dates.length} 堂。`;
       this.touch();
     },
     removeExpired() {
       this.button.sessions = this.button.sessions.filter((x) => !x.date || x.date >= this.today);
       this.touch();
     },
-    removeSession(i) { this.button.sessions.splice(i, 1); this.touch(); },
+    // 停掉某一天：記下來，調整固定時段時不會又長回來
+    removeSession(i) {
+      const x = this.button.sessions[i];
+      if (this.seats[x.id] > 0 && !confirm(`這一堂已經有 ${this.seats[x.id]} 人報名，確定要刪除嗎？`)) return;
+      const slot = this.button.slots.find((g) => g.id === x.slotId);
+      if (slot && x.date) slot.skip.push(x.date);
+      this.button.sessions.splice(i, 1);
+      this.touch();
+    },
   },
   template: `
     <div class="cbe-button">
@@ -186,37 +266,42 @@ const ButtonEditor = {
       </template>
 
       <template v-else>
-        <div class="form-row cbe-gen">
-          <label>每週固定開課：一次產生場次（前台一次顯示兩個月，之後的會自動遞補）</label>
-          <div class="cbe-days">
-            <button type="button" v-for="(w, d) in WEEK" :key="d" :class="{ on: gen.days.includes(d) }" :aria-pressed="gen.days.includes(d)" @click="toggleDay(d)">{{ w }}</button>
+        <div class="form-row">
+          <label>固定時段（改這裡會套用到所有日期；前台一次顯示兩個月）</label>
+          <div class="cbe-slot" v-for="slot in button.slots" :key="slot.id">
+            <div class="cbe-days">
+              <button type="button" v-for="(w, d) in WEEK" :key="d" :class="{ on: slot.days.includes(d) }" :aria-pressed="slot.days.includes(d)" @click="toggleDay(slot, d)">{{ w }}</button>
+            </div>
+            <div class="cbe-session">
+              <span class="cbe-hint">時間<input type="text" v-model="slot.time" @input="applyShared(slot)" placeholder="例如 19:30–21:00" /></span>
+              <span class="cbe-hint">每堂人數上限（0＝不限）<input type="number" min="0" step="1" v-model.number="slot.capacity" @input="applyShared(slot)" /></span>
+              <span class="cbe-hint">開始日期<input type="date" v-model="slot.from" @change="syncDates(slot)" /></span>
+              <span class="cbe-hint">結束日期<input type="date" v-model="slot.to" @change="syncDates(slot)" /></span>
+              <input type="text" v-model="slot.desc" @input="applyShared(slot)" placeholder="說明（選填）" />
+              <input type="text" v-model="slot.tag" @input="applyShared(slot)" placeholder="標籤，例如 NT$300（選填）" />
+              <div class="cbe-session-foot">
+                <strong class="cbe-count">{{ slot.days.length && slot.to ? '共 ' + slotSessions(slot).length + ' 堂' : '選好星期和結束日期，就會自動排出場次' }}</strong>
+                <button type="button" class="admin-icon-btn is-delete" @click="removeSlot(slot)" title="刪除這個時段">✕</button>
+              </div>
+            </div>
           </div>
-          <div class="cbe-session">
-            <input type="text" v-model="gen.time" placeholder="時間 19:30–21:00" />
-            <input type="number" min="0" step="1" v-model="gen.capacity" placeholder="每堂人數上限（不填＝不限）" aria-label="每堂人數上限" />
-            <input type="text" v-model="gen.desc" placeholder="說明（選填）" />
-            <input type="text" v-model="gen.tag" placeholder="標籤，例如 NT$300（選填）" />
-            <span class="cbe-hint">開始日期<input type="date" v-model="gen.from" /></span>
-            <span class="cbe-hint">結束日期<input type="date" v-model="gen.to" /></span>
-          </div>
-          <div class="cbe-row-btns">
-            <button type="button" class="btn btn-outline" @click="generate">產生場次</button>
-            <span class="cbe-hint" role="status">{{ genMsg }}</span>
-          </div>
+          <p class="cbe-hint" role="status">{{ slotMsg }}</p>
+          <button type="button" class="btn btn-outline" @click="addSlot">+ 另一個時段（例如不同天不同時間）</button>
         </div>
         <details class="cbe-more" :open="listOpen" @toggle="listOpen = $event.target.open">
-          <summary>目前 {{ button.sessions.length }} 堂（點開可改單堂、標記額滿或刪除）</summary>
+          <summary>單日調整（共 {{ button.sessions.length }} 堂）：某天改時間、停課或額滿</summary>
           <div class="cbe-session" v-for="(x, i) in button.sessions" :key="x.id">
-            <input type="date" v-model="x.date" @input="touch" title="日期" />
-            <input type="text" v-model="x.time" @input="touch" placeholder="時間 19:30–21:00" />
-            <input type="text" v-model="x.desc" @input="touch" placeholder="說明，例如：桃園體育園區" />
-            <input type="text" v-model="x.tag" @input="touch" placeholder="標籤，例如：NT$300" />
-            <span class="cbe-hint">人數上限（0＝不限）<input type="number" min="0" step="1" v-model.number="x.capacity" @input="touch" /></span>
+            <input type="date" v-model="x.date" @input="editSession(x)" title="日期" />
+            <input type="text" v-model="x.time" @input="editSession(x)" placeholder="時間 19:30–21:00" />
+            <input type="text" v-model="x.desc" @input="editSession(x)" placeholder="說明（選填）" />
+            <input type="text" v-model="x.tag" @input="editSession(x)" placeholder="標籤（選填）" />
+            <span class="cbe-hint">人數上限（0＝不限）<input type="number" min="0" step="1" v-model.number="x.capacity" @input="editSession(x)" /></span>
             <span class="cbe-hint cbe-booked">已報名 {{ seats[x.id] || 0 }} 人{{ x.capacity > 0 && (seats[x.id] || 0) >= x.capacity ? '（已滿）' : '' }}<template v-if="!(x.capacity > 0)">（有設上限才會計算）</template></span>
             <div class="cbe-session-foot">
               <label class="admin-check"><input type="checkbox" v-model="x.full" @change="touch" /> 已額滿</label>
               <span class="cbe-expired" v-if="x.date && x.date < today">已過期，前台不顯示</span>
-              <button type="button" class="admin-icon-btn is-delete" @click="removeSession(i)" title="刪除這一堂">✕</button>
+              <button type="button" class="btn btn-text" v-if="x.custom" @click="resetSession(x)">已單獨調整・恢復固定時段</button>
+              <button type="button" class="admin-icon-btn is-delete" @click="removeSession(i)" title="這天停課">✕</button>
             </div>
           </div>
           <div class="cbe-row-btns">

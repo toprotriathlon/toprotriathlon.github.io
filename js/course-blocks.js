@@ -12,15 +12,29 @@ export function seatId(cardId, sessionId) {
 }
 
 // 佔一個名額並寫入報名紀錄，兩件事一起成功或一起失敗；滿了丟 SESSION_FULL
+// 幾個人同時送出時，晚到的那筆會被規則以 permission-denied 擋下（SDK 不會自己重試），重讀人數再試
 async function bookSeat(db, id, record) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await takeSeat(db, id, record);
+    } catch (e) {
+      if (attempt >= 8 || !e || e.code !== "permission-denied") throw e;
+      await new Promise((r) => setTimeout(r, Math.random() * 150 * attempt));
+    }
+  }
+}
+
+async function takeSeat(db, id, record) {
   await runTransaction(db, async (tx) => {
     const ref = doc(db, "session_seats", id);
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error("NO_SEAT_DOC");
     const { count = 0, capacity } = snap.data();
     if (count >= capacity) throw new Error("SESSION_FULL");
-    tx.update(ref, { count: count + 1 });
-    tx.set(doc(collection(db, "submissions")), { ...record, seatId: id });
+    // 人數與報名紀錄互相指向對方，Firestore 規則會拒絕只寫其中一邊
+    const submission = doc(collection(db, "submissions"));
+    tx.update(ref, { count: count + 1, lastBooking: submission.id });
+    tx.set(submission, { ...record, seatId: id });
   });
 }
 

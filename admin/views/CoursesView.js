@@ -274,7 +274,7 @@ export default {
           if (!safeUrl(btn.url)) return `按鈕「${name}」的連結格式不對。`;
         } else if (btn.action === "calendar") {
           const sessions = btn.sessions || [];
-          if (!sessions.length) return `行事曆按鈕「${name}」還沒有任何場次。`;
+          if (!sessions.length) return `行事曆按鈕「${name}」還沒有任何場次，請在固定時段選星期和結束日期。`;
           if (sessions.some((x) => !x.date)) return `行事曆按鈕「${name}」有場次還沒選日期。`;
           if (!hasField) return `行事曆按鈕「${name}」的預約表單至少要有一個欄位。`;
           if (badDropdown) return `按鈕「${name}」有下拉選單欄位還沒填選項。`;
@@ -291,7 +291,7 @@ export default {
     },
     // 存進資料庫前清掉空白元件與空白欄位
     cleanBlocks(blocks) {
-      const cleanBtn = (b) => b && { label: (b.label || "").trim(), action: ["link", "calendar"].includes(b.action) ? b.action : "booking", collect: b.collect !== false, linkLabel: (b.linkLabel || "").trim(), sessions: b.action === "calendar" ? (b.sessions || []).map((x) => ({ id: x.id, date: x.date || "", time: (x.time || "").trim(), desc: (x.desc || "").trim(), tag: (x.tag || "").trim(), full: !!x.full, capacity: Math.max(0, Math.floor(Number(x.capacity) || 0)) })) : [], url: (b.url || "").trim(), title: (b.title || "").trim(), note: (b.note || "").trim(), successMessage: (b.successMessage || "").trim(), fields: (b.fields || []).filter((f) => (f.label || "").trim()).map((f) => ({ id: f.id, label: f.label.trim(), type: f.type || "text", required: !!f.required, options: f.type === "dropdown" ? String(f.options || "").trim() : "" })) };
+      const cleanBtn = (b) => b && { label: (b.label || "").trim(), action: ["link", "calendar"].includes(b.action) ? b.action : "booking", collect: b.collect !== false, linkLabel: (b.linkLabel || "").trim(), sessions: b.action === "calendar" ? (b.sessions || []).map((x) => ({ id: x.id, date: x.date || "", time: (x.time || "").trim(), desc: (x.desc || "").trim(), tag: (x.tag || "").trim(), full: !!x.full, capacity: Math.max(0, Math.floor(Number(x.capacity) || 0)), slotId: x.slotId || "", custom: !!x.custom })) : [], slots: b.action === "calendar" ? (b.slots || []).filter((g) => g.days.length).map((g) => ({ id: g.id, days: [...g.days], time: (g.time || "").trim(), capacity: Math.max(0, Math.floor(Number(g.capacity) || 0)), desc: (g.desc || "").trim(), tag: (g.tag || "").trim(), from: g.from || "", to: g.to || "", skip: [...(g.skip || [])] })) : [], url: (b.url || "").trim(), title: (b.title || "").trim(), note: (b.note || "").trim(), successMessage: (b.successMessage || "").trim(), fields: (b.fields || []).filter((f) => (f.label || "").trim()).map((f) => ({ id: f.id, label: f.label.trim(), type: f.type || "text", required: !!f.required, options: f.type === "dropdown" ? String(f.options || "").trim() : "" })) };
       return (blocks || [])
         .map((b) => {
           if (b.type === "heading" || b.type === "subheading" || b.type === "text") return { id: b.id, type: b.type, text: (b.text || "").trim() };
@@ -592,7 +592,7 @@ export default {
             <button type="button" :class="{ on: previewMode === 'page' }" @click="previewMode = 'page'">介紹頁</button>
             <button type="button" :class="{ on: previewMode === 'card' }" @click="previewMode = 'card'">主頁卡片</button>
           </div>
-          <iframe ref="previewFrame" src="course-detail.html?preview=1&v=6" title="預覽"></iframe>
+          <iframe ref="previewFrame" src="course-detail.html?preview=1&v=7" title="預覽"></iframe>
         </div>
       </div>
     </div>

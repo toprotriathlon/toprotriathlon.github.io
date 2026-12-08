@@ -440,3 +440,5 @@ body:has(.admin-slide-card.is-dragging){ user-select: none; cursor: grabbing; }
 .cx-version small{ display: block; color: #6B7280; overflow-wrap: anywhere; }
 .cx-version .btn{ flex: none; padding: 8px 16px; }
 .admin-modal-overlay{ z-index: 55; }
+.cbe-slot .cbe-days{ margin-bottom: 8px; }
+.cbe-count{ font-size: 13px; }

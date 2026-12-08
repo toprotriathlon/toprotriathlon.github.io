@@ -23,7 +23,7 @@
 <script type="module">
   import { doc, getDoc, getDocs, collection, query, where } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
   import { db } from "./js/firebase-config.js";
-  import { renderCoursePage, renderMenuCard } from "./js/course-blocks.js?v=6";
+  import { renderCoursePage, renderMenuCard } from "./js/course-blocks.js?v=7";
 
   var box = document.getElementById('courseDetail');
   function msg(t) { box.innerHTML = ''; var p = document.createElement('p'); p.className = 'sched-empty'; p.textContent = t; box.appendChild(p); }
