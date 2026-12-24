@@ -78,8 +78,17 @@ const FormSettings = {
   props: { button: Object },
   emits: ["change"],
   data() { return { FIELD_TYPES }; },
+  computed: {
+    // toggleOn 只在編輯中使用；存檔後有文字就代表有勾選框
+    hasToggle() { return !!(this.button.toggleOn || (this.button.toggleLabel || "").trim()); },
+  },
   methods: {
     touch() { this.$emit("change"); },
+    setToggle(on) {
+      this.button.toggleOn = on;
+      if (!on) this.button.toggleLabel = "";
+      this.touch();
+    },
     addField() {
       this.button.fields.push({ id: newId("f"), label: "", type: "text", required: false, options: "" });
       this.touch();
@@ -95,6 +104,14 @@ const FormSettings = {
   template: `
     <div>
       <div class="form-row">
+        <label class="admin-check"><input type="checkbox" :checked="hasToggle" @change="setToggle($event.target.checked)" /> 表單最上面加一個勾選框</label>
+      </div>
+      <div class="form-row" v-if="hasToggle">
+        <label>勾選框顯示的文字</label>
+        <input type="text" v-model="button.toggleLabel" @input="button.toggleOn = true; touch()" placeholder="例如：我是舊學員" />
+        <p class="cbe-hint">訪客勾起來之後，只需要填下面有勾「勾選後仍要填」的欄位。</p>
+      </div>
+      <div class="form-row">
         <label>要填的欄位（送出後出現在「報名紀錄」）</label>
         <div class="cbe-field" v-for="(f, i) in button.fields" :key="f.id">
           <input type="text" v-model="f.label" @input="touch" placeholder="欄位名稱，例如：姓名" />
@@ -102,6 +119,7 @@ const FormSettings = {
             <option v-for="t in FIELD_TYPES" :key="t.id" :value="t.id">{{ t.label }}</option>
           </select>
           <label class="admin-check"><input type="checkbox" v-model="f.required" @change="touch" /> 必填</label>
+          <label class="admin-check" v-if="hasToggle"><input type="checkbox" v-model="f.onToggle" @change="touch" /> 勾選後仍要填</label>
           <span class="cbe-actions">
             <button type="button" class="admin-icon-btn" @click="moveField(i, -1)" :disabled="i === 0" title="上移">▲</button>
             <button type="button" class="admin-icon-btn" @click="moveField(i, 1)" :disabled="i === button.fields.length - 1" title="下移">▼</button>

@@ -123,6 +123,18 @@ function openBooking(button, ctx) {
   const form = document.createElement("form");
   form.noValidate = true;
   const inputs = [];
+  // 後台填了勾選框文字才出現：勾起來只留下標了 onToggle 的欄位
+  const toggleLabel = collect ? (button.toggleLabel || "").trim() : "";
+  let toggle = null;
+  if (toggleLabel) {
+    const wrap = el("label", "booking-toggle");
+    toggle = document.createElement("input");
+    toggle.type = "checkbox";
+    wrap.appendChild(toggle);
+    wrap.appendChild(el("span", null, toggleLabel));
+    form.appendChild(wrap);
+    toggle.addEventListener("change", () => inputs.forEach(({ f, row }) => { row.hidden = toggle.checked && !f.onToggle; }));
+  }
   fields.forEach((f, i) => {
     const row = el("div", "form-row");
     const lab = el("label", null, f.label.trim());
@@ -141,7 +153,7 @@ function openBooking(button, ctx) {
     if (f.required) input.required = true;
     row.appendChild(input);
     form.appendChild(row);
-    inputs.push({ f, input });
+    inputs.push({ f, input, row });
   });
   if (!fields.length) form.appendChild(el("p", "sched-empty", "尚未設定預約欄位。"));
 
@@ -156,12 +168,15 @@ function openBooking(button, ctx) {
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
     err.hidden = true;
-    for (const { input } of inputs) {
+    // 被勾選框收起來的欄位不檢查、也不送出
+    const shown = inputs.filter(({ row }) => !row.hidden);
+    for (const { input } of shown) {
       if (!input.checkValidity()) { input.reportValidity(); return; }
     }
     // 以欄位名稱當 key；名稱重複時補上 (2)(3)，避免後面的蓋掉前面的
     const data = {};
-    for (const { f, input } of inputs) {
+    if (toggle) data[toggleLabel] = toggle.checked ? "是" : "否";
+    for (const { f, input } of shown) {
       let k = f.label.trim();
       for (let n = 2; k in data; n++) k = f.label.trim() + "(" + n + ")";
       data[k] = input.value.trim();

@@ -268,6 +268,11 @@ export default {
       for (const btn of buttons) {
         const name = (btn.label || "").trim();
         if (!name) return "有按鈕還沒填文字。";
+        const collects = btn.action === "calendar" || (btn.action !== "link" && btn.collect !== false);
+        if (collects && btn.toggleOn && !(btn.toggleLabel || "").trim()) return `按鈕「${name}」的勾選框還沒填顯示文字。`;
+        if (collects && (btn.toggleLabel || "").trim() && !(btn.fields || []).some((f) => f.onToggle && (f.label || "").trim())) {
+          return `按鈕「${name}」有勾選框，請至少勾一個「勾選後仍要填」的欄位。`;
+        }
         const hasField = (btn.fields || []).some((f) => (f.label || "").trim());
         const badDropdown = (btn.fields || []).some((f) => f.type === "dropdown" && !String(f.options || "").trim());
         if (btn.action === "link") {
@@ -291,7 +296,7 @@ export default {
     },
     // 存進資料庫前清掉空白元件與空白欄位
     cleanBlocks(blocks) {
-      const cleanBtn = (b) => b && { label: (b.label || "").trim(), action: ["link", "calendar"].includes(b.action) ? b.action : "booking", collect: b.collect !== false, linkLabel: (b.linkLabel || "").trim(), sessions: b.action === "calendar" ? (b.sessions || []).map((x) => ({ id: x.id, date: x.date || "", time: (x.time || "").trim(), desc: (x.desc || "").trim(), tag: (x.tag || "").trim(), full: !!x.full, capacity: Math.max(0, Math.floor(Number(x.capacity) || 0)), slotId: x.slotId || "", custom: !!x.custom })) : [], slots: b.action === "calendar" ? (b.slots || []).filter((g) => g.days.length).map((g) => ({ id: g.id, days: [...g.days], time: (g.time || "").trim(), capacity: Math.max(0, Math.floor(Number(g.capacity) || 0)), desc: (g.desc || "").trim(), tag: (g.tag || "").trim(), from: g.from || "", to: g.to || "", skip: [...(g.skip || [])] })) : [], url: (b.url || "").trim(), title: (b.title || "").trim(), note: (b.note || "").trim(), successMessage: (b.successMessage || "").trim(), fields: (b.fields || []).filter((f) => (f.label || "").trim()).map((f) => ({ id: f.id, label: f.label.trim(), type: f.type || "text", required: !!f.required, options: f.type === "dropdown" ? String(f.options || "").trim() : "" })) };
+      const cleanBtn = (b) => b && { label: (b.label || "").trim(), action: ["link", "calendar"].includes(b.action) ? b.action : "booking", collect: b.collect !== false, linkLabel: (b.linkLabel || "").trim(), sessions: b.action === "calendar" ? (b.sessions || []).map((x) => ({ id: x.id, date: x.date || "", time: (x.time || "").trim(), desc: (x.desc || "").trim(), tag: (x.tag || "").trim(), full: !!x.full, capacity: Math.max(0, Math.floor(Number(x.capacity) || 0)), slotId: x.slotId || "", custom: !!x.custom })) : [], slots: b.action === "calendar" ? (b.slots || []).filter((g) => g.days.length).map((g) => ({ id: g.id, days: [...g.days], time: (g.time || "").trim(), capacity: Math.max(0, Math.floor(Number(g.capacity) || 0)), desc: (g.desc || "").trim(), tag: (g.tag || "").trim(), from: g.from || "", to: g.to || "", skip: [...(g.skip || [])] })) : [], url: (b.url || "").trim(), title: (b.title || "").trim(), note: (b.note || "").trim(), successMessage: (b.successMessage || "").trim(), toggleLabel: (b.toggleLabel || "").trim(), fields: (b.fields || []).filter((f) => (f.label || "").trim()).map((f) => ({ id: f.id, label: f.label.trim(), type: f.type || "text", required: !!f.required, onToggle: !!f.onToggle, options: f.type === "dropdown" ? String(f.options || "").trim() : "" })) };
       return (blocks || [])
         .map((b) => {
           if (b.type === "heading" || b.type === "subheading" || b.type === "text") return { id: b.id, type: b.type, text: (b.text || "").trim() };
